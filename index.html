@@ -5,27 +5,40 @@
     <title>Swarm Lite</title>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <style>
+        :root {
+            color-scheme: dark;
+            --bg: #121417; --panel: #1b1e23; --raised: #262a31; --border: #3a4049;
+            --text: #e4e7eb; --muted: #a3abb6; --accent: #d32f2f; --accent-text: #ff6b6b;
+        }
         * { box-sizing: border-box; }
-        body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; background: #eee; overflow: hidden; }
-        #sidebar { width: 320px; background: #fff; padding: 15px; box-shadow: 2px 0 5px rgba(0,0,0,0.1); display: flex; flex-direction: column; gap: 8px; z-index: 1000; overflow-y: auto; }
-        h2 { margin: 0; font-size: 1.1rem; color: #d32f2f; border-bottom: 2px solid #d32f2f; padding-bottom: 5px; }
+        body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+        #sidebar { width: 320px; background: var(--panel); padding: 15px; box-shadow: 2px 0 5px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 8px; z-index: 1000; overflow-y: auto; }
+        h2 { margin: 0; font-size: 1.1rem; color: var(--accent-text); border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
         .group { display: flex; flex-direction: column; gap: 2px; }
-        label { font-size: 0.75rem; font-weight: bold; color: #666; }
-        .utc-text { color: #d32f2f; font-weight: bold; }
-        .search-input { padding: 6px; border: 1px solid #eee; border-radius: 4px 4px 0 0; font-size: 0.8rem; background: #fafafa; }
-        select, input { padding: 8px; border: 1px solid #ccc; border-radius: 0 0 4px 4px; font-size: 0.95rem; background: white; outline: none; }
-        .mode-switch { display: flex; background: #eee; border-radius: 4px; padding: 2px; margin: 5px 0; }
-        .mode-switch label { flex: 1; text-align: center; padding: 6px; cursor: pointer; font-size: 0.8rem; }
-        .mode-switch input { display: none; }
-        .mode-switch input:checked + span { background: #d32f2f; color: white; border-radius: 4px; }
+        label { font-size: 0.75rem; font-weight: bold; color: var(--muted); }
+        .search-input { padding: 6px; border: 1px solid var(--border); border-radius: 4px 4px 0 0; font-size: 0.8rem; background: var(--raised); }
+        select, input { padding: 8px; border: 1px solid var(--border); border-radius: 0 0 4px 4px; font-size: 0.95rem; background: var(--raised); color: var(--text); }
+        .mode-switch { display: flex; background: var(--raised); border-radius: 4px; padding: 2px; margin: 5px 0; }
+        .mode-switch label { flex: 1; text-align: center; padding: 6px 3px; cursor: pointer; font-size: 0.8rem; }
+        .mode-switch input { position: absolute; opacity: 0; pointer-events: none; }
+        .mode-switch input:checked + span { background: var(--accent); color: white; border-radius: 4px; }
+        .mode-switch input:focus-visible + span { outline: 2px solid var(--text); }
         .mode-switch span { display: block; padding: 4px; }
-        button { background: #d32f2f; color: #fff; border: none; padding: 12px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 1rem; }
-        #main { flex-grow: 1; display: flex; flex-direction: column; height: 100vh; }
-        #map { height: 35%; width: 100%; border-bottom: 1px solid #ccc; }
-        #viewer { flex-grow: 1; background: #f4f4f4; padding: 20px; overflow-y: auto; }
-        .axis-container { max-width: 850px; margin: 0 auto 15px auto; background: #fff; border: 1px solid #ddd; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
-        .axis-label { font-size: 0.8rem; font-weight: bold; color: #333; background: #f9f9f9; padding: 4px 12px; border-bottom: 1px solid #eee; }
-        .seisplot-div { height: 250px; width: 100%; position: relative; }
+        button { background: var(--accent); color: #fff; border: none; padding: 12px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 1rem; }
+        #main { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; }
+        #map { flex: 0 0 35%; width: 100%; border-bottom: 1px solid var(--border); background: var(--bg); }
+        .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+        .leaflet-bar a, .leaflet-bar a:hover, .leaflet-bar a.leaflet-disabled { background: var(--raised); color: var(--text); border-color: var(--border); }
+        .leaflet-container .leaflet-control-attribution { background: rgba(27,30,35,0.85); color: var(--muted); }
+        .leaflet-container .leaflet-control-attribution a { color: #8ab4f8; }
+        .leaflet-tooltip { background: var(--raised); color: var(--text); border-color: var(--border); }
+        .leaflet-tooltip-top::before { border-top-color: var(--border); }
+        #viewer { flex: 1 1 0; min-height: 0; background: var(--bg); padding: 20px; overflow-y: auto; }
+        .axis-container { max-width: 850px; margin: 0 auto 15px auto; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+        .axis-label { font-size: 0.8rem; font-weight: bold; color: var(--text); background: var(--raised); padding: 4px 12px; border-bottom: 1px solid var(--border); }
+        .seisplot-div { height: 250px; width: 100%; position: relative; color: var(--text); }
+        .spectrogram-div { height: 250px; width: 100%; position: relative; }
+        .spectrogram-div canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
         .filter-overlay {
             position: absolute;
             top: 4px;
@@ -33,13 +46,13 @@
             z-index: 10;
             font-size: 0.75rem;
             font-weight: bold;
-            color: #FF0000;
-            background: rgba(255, 255, 255, 0.85);
+            color: #ff5252;
+            background: rgba(18, 20, 23, 0.85);
             padding: 2px 6px;
             border-radius: 3px;
             pointer-events: none;
         }
-        .err-box { max-width: 850px; margin: 0 auto; color: red; background: #fff; padding: 15px; border: 2px solid red; font-family: monospace; font-size: 0.8rem; white-space: pre-wrap; }
+        .err-box { max-width: 850px; margin: 0 auto; color: #ff8a80; background: #2a1719; padding: 15px; border: 2px solid #b3403f; font-family: monospace; font-size: 0.8rem; white-space: pre-wrap; }
         #filter-panel { display: flex; flex-direction: column; gap: 6px; }
         #filter-inputs { display: flex; flex-direction: column; gap: 8px; }
         .filter-field label { margin-bottom: 2px; }
@@ -62,8 +75,9 @@
 <aside id="sidebar">
     <h2>Swarm lite</h2>
     <div class="mode-switch">
-        <label><input type="radio" name="vm" value="mseed" checked> <span>解析 (mseed)</span></label>
-        <label><input type="radio" name="vm" value="plot"> <span>圖片 (PNG)</span></label>
+        <label><input type="radio" name="vm" value="wave" checked> <span>波形</span></label>
+        <label><input type="radio" name="vm" value="spec"> <span>頻譜圖</span></label>
+        <label><input type="radio" name="vm" value="both"> <span>波形＋頻譜</span></label>
     </div>
     <div class="group">
         <label>台網過濾</label>
@@ -229,11 +243,10 @@
 
     // 頻道 UI 初始化與連動
     const updateChaUI = () => {
-        const mode = document.querySelector('input[name="vm"]:checked').value;
         const area = document.getElementById('cha-area');
         const defaultValue = 'All';
         area.innerHTML = `
-            <select id="cha" style="width:100%; padding:8px; border:1px solid #ccc;">
+            <select id="cha" style="width:100%; padding:8px;">
                 <option value="All" ${defaultValue === 'All' ? 'selected' : ''}>All</option>
                 <option value="BH?">BH?</option>
                 <option value="HH?">HH?</option>
@@ -272,8 +285,7 @@
         }
     };
     document.querySelectorAll('input[name="vm"]').forEach(r => r.onchange = () => {
-        updateChaUI();
-        updateFilterUI();
+        if (lastResult) renderResults();
     });
     document.getElementById('filter-type').onchange = updateFilterUI;
     updateChaUI();
@@ -322,27 +334,6 @@
         if (spec.type === 'bandpass') {
             return `Band-pass ${spec.low}hz-${spec.high}hz`;
         }
-        return '';
-    };
-
-    const buildPlotFilterSuffix = () => {
-        const spec = getFilterSpec();
-        if (!spec) {
-            return '';
-        }
-
-        if (spec.type === 'highpass') {
-            return `&hpfilter=${spec.cutoff}`;
-        }
-
-        if (spec.type === 'lowpass') {
-            return `&lpfilter=${spec.cutoff}`;
-        }
-
-        if (spec.type === 'bandpass') {
-            return `&bpfilter=${spec.low}-${spec.high}`;
-        }
-
         return '';
     };
 
@@ -425,9 +416,230 @@
         document.getElementById('sta-select').value = sta;
     };
 
+    // --- 頻譜圖 (短時傅立葉轉換，單位 dB) ---
+    const SPEC_COLORS = [[0, 0, 4], [40, 11, 84], [101, 21, 110], [159, 42, 99], [212, 72, 66], [245, 125, 21], [250, 193, 39], [252, 255, 164]];
+    const specColor = (v) => {
+        const p = Math.min(1, Math.max(0, v)) * (SPEC_COLORS.length - 1);
+        const i = Math.min(SPEC_COLORS.length - 2, Math.floor(p));
+        return SPEC_COLORS[i].map((c, k) => c + (SPEC_COLORS[i + 1][k] - c) * (p - i));
+    };
+
+    // 原地 radix-2 FFT，長度須為 2 的次方
+    const fftInPlace = (re, im) => {
+        const n = re.length;
+        for (let i = 1, j = 0; i < n; i++) {
+            let bit = n >> 1;
+            for (; j & bit; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j) {
+                [re[i], re[j]] = [re[j], re[i]];
+                [im[i], im[j]] = [im[j], im[i]];
+            }
+        }
+        for (let len = 2; len <= n; len <<= 1) {
+            const half = len >> 1;
+            for (let k = 0; k < half; k++) {
+                const wr = Math.cos(-2 * Math.PI * k / len);
+                const wi = Math.sin(-2 * Math.PI * k / len);
+                for (let a = k; a < n; a += len) {
+                    const b = a + half;
+                    const xr = re[b] * wr - im[b] * wi;
+                    const xi = re[b] * wi + im[b] * wr;
+                    re[b] = re[a] - xr; im[b] = im[a] - xi;
+                    re[a] += xr; im[a] += xi;
+                }
+            }
+        }
+    };
+
+    // 每個像素欄取一個以該時刻為中心、約 5 秒的視窗；資料缺口留白 (NaN)
+    const computeSpectrogram = (seis, startMs, endMs, cols) => {
+        const rate = seis.sampleRate;
+        const nfft = Math.max(64, 2 ** Math.round(Math.log2(rate * 5)));
+        const bins = nfft / 2 + 1;
+        const db = new Float32Array(cols * bins).fill(NaN);
+        const win = Float64Array.from({ length: nfft }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / nfft));
+        const norm = rate * win.reduce((s, w) => s + w * w, 0);
+        const re = new Float64Array(nfft);
+        const im = new Float64Array(nfft);
+        const segs = seis.segments
+            .map(s => ({ y: s.y, rate: s.sampleRate, t0: s.startTime.toMillis() }))
+            .filter(s => s.y.length >= nfft);
+        for (let c = 0; c < cols; c++) {
+            const t = startMs + (c + 0.5) / cols * (endMs - startMs);
+            const seg = segs.find(s => t >= s.t0 && t <= s.t0 + (s.y.length - 1) / s.rate * 1000);
+            if (!seg) continue;
+            const center = Math.round((t - seg.t0) / 1000 * seg.rate);
+            const from = Math.min(seg.y.length - nfft, Math.max(0, center - nfft / 2));
+            let mean = 0;
+            for (let i = 0; i < nfft; i++) mean += seg.y[from + i];
+            mean /= nfft;
+            for (let i = 0; i < nfft; i++) {
+                re[i] = (seg.y[from + i] - mean) * win[i];
+                im[i] = 0;
+            }
+            fftInPlace(re, im);
+            for (let b = 0; b < bins; b++) {
+                const side = b === 0 || b === bins - 1 ? 1 : 2;
+                db[c * bins + b] = 10 * Math.log10(side * (re[b] ** 2 + im[b] ** 2) / norm + 1e-12);
+            }
+        }
+        return { db, bins, nyquist: rate / 2 };
+    };
+
+    const niceStep = (range, target) => {
+        const raw = range / target;
+        const mag = 10 ** Math.floor(Math.log10(raw));
+        return [1, 2, 5, 10].map(m => m * mag).find(s => s >= raw);
+    };
+
+    // 邊界與波形圖相同，兩張圖的時間軸才會對齊
+    const drawSpectrogram = (canvas, sdd, margin) => {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        const top = 12;
+        const pw = Math.floor(w - margin.left - margin.right);
+        const ph = h - top - margin.bottom;
+        if (pw < 10 || ph < 10) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const startMs = sdd.timeRange.start.toMillis();
+        const endMs = sdd.timeRange.end.toMillis();
+        const { db, bins, nyquist } = computeSpectrogram(sdd.seismogram, startMs, endMs, pw);
+        // 直流項已去均值，不納入色階
+        const values = db.filter((v, i) => i % bins !== 0 && !Number.isNaN(v)).sort();
+
+        ctx.font = '11px sans-serif';
+        ctx.fillStyle = '#e4e7eb';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (values.length === 0) {
+            ctx.fillText('連續資料太短，無法計算頻譜圖', w / 2, h / 2);
+            return;
+        }
+        // 色階最多涵蓋 70 dB，避免濾波後極低的頻帶沖淡對比
+        const hi = values[Math.floor((values.length - 1) * 0.995)];
+        const lo = Math.min(hi - 1, Math.max(hi - 70, values[Math.floor(values.length * 0.05)]));
+
+        const off = document.createElement('canvas');
+        off.width = pw;
+        off.height = bins;
+        const octx = off.getContext('2d');
+        const img = octx.createImageData(pw, bins);
+        for (let c = 0; c < pw; c++) {
+            for (let b = 0; b < bins; b++) {
+                const v = db[c * bins + b];
+                if (Number.isNaN(v)) continue;
+                const [r, g, bl] = specColor((v - lo) / (hi - lo));
+                img.data.set([r, g, bl, 255], ((bins - 1 - b) * pw + c) * 4);
+            }
+        }
+        octx.putImageData(img, 0, 0);
+        ctx.drawImage(off, margin.left, top, pw, ph);
+
+        ctx.strokeStyle = '#a3abb6';
+        ctx.strokeRect(margin.left + 0.5, top + 0.5, pw - 1, ph - 1);
+        const tick = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
+
+        ctx.textAlign = 'right';
+        const fStep = niceStep(nyquist, 5);
+        for (let i = 0; i * fStep <= nyquist * 1.0001; i++) {
+            const y = top + ph - i * fStep / nyquist * ph;
+            tick(margin.left - 5, y, margin.left, y);
+            ctx.fillText(String(Number((i * fStep).toPrecision(4))), margin.left - 8, y);
+        }
+
+        ctx.textAlign = 'center';
+        const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].map(s => s * 1000);
+        const tStep = steps.find(s => (endMs - startMs) / s <= pw / 65) ?? Math.ceil((endMs - startMs) / 8 / 86400000) * 86400000;
+        for (let t = Math.ceil(startMs / tStep) * tStep; t <= endMs; t += tStep) {
+            const x = margin.left + (t - startMs) / (endMs - startMs) * pw;
+            tick(x, top + ph, x, top + ph + 5);
+            const iso = new Date(t).toISOString();
+            ctx.fillText(tStep >= 86400000 ? iso.slice(5, 10) : tStep < 60000 ? iso.slice(11, 19) : iso.slice(11, 16), x, top + ph + 14);
+        }
+        ctx.font = '13px sans-serif';
+        ctx.fillText('Time', margin.left + pw / 2, h - 10);
+        ctx.save();
+        ctx.translate(margin.left - 50, top + ph / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText('Frequency (Hz)', 0, 0);
+        ctx.restore();
+
+        // 色階
+        const barW = 80;
+        const barX = margin.left + pw - barW - 36;
+        for (let i = 0; i < barW; i++) {
+            ctx.fillStyle = `rgb(${specColor(i / (barW - 1)).map(Math.round).join(',')})`;
+            ctx.fillRect(barX + i, h - 14, 1.5, 8);
+        }
+        ctx.font = '11px sans-serif';
+        ctx.fillStyle = '#a3abb6';
+        ctx.textAlign = 'right';
+        ctx.fillText(lo.toFixed(0), barX - 4, h - 10);
+        ctx.textAlign = 'left';
+        ctx.fillText(`${hi.toFixed(0)} dB`, barX + barW + 4, h - 10);
+    };
+
+    // --- 繪圖 (切換檢視時沿用上次查詢結果，不重新下載) ---
+    const PLOT_DARK_CSS = `
+        svg.seismograph text, svg.seismograph text.title { fill: #e4e7eb; color: #e4e7eb; }
+        svg.seismograph .axis path, svg.seismograph .axis line { stroke: #a3abb6; }
+    `;
+    let lastResult = null;
+    let spectrogramObservers = [];
+
+    const renderResults = () => {
+        const { sdds, missingChannels, filterLabel } = lastResult;
+        const mode = document.querySelector('input[name="vm"]:checked').value;
+        const area = document.getElementById('display-area');
+        spectrogramObservers.forEach(o => o.disconnect());
+        spectrogramObservers = [];
+        area.innerHTML = '';
+
+        const overlay = filterLabel ? `<div class="filter-overlay">${filterLabel}</div>` : '';
+        sdds.forEach(sdd => {
+            const con = document.createElement('div');
+            con.className = 'axis-container';
+            con.innerHTML = `<div class="axis-label">${sdd.codes()}</div>`
+                + (mode !== 'spec' ? `<div class="seisplot-div">${overlay}</div>` : '')
+                + (mode !== 'wave' ? `<div class="spectrogram-div">${mode === 'spec' ? overlay : ''}<canvas></canvas></div>` : '');
+            area.appendChild(con);
+
+            const graphConfig = new sp.seismographconfig.SeismographConfig();
+            graphConfig.lineColors = ['#64b5f6'];
+            const plotHost = con.querySelector('.seisplot-div');
+            if (plotHost) {
+                // 並列頻譜圖時停用縮放，避免兩張圖的時間軸錯位
+                graphConfig.allowZoom = mode === 'wave';
+                const plot = new sp.seismograph.Seismograph([sdd], graphConfig);
+                plot.addStyle(PLOT_DARK_CSS);
+                plotHost.appendChild(plot);
+                plot.redraw();
+            }
+            const canvas = con.querySelector('canvas');
+            if (canvas && sdd.seismogram) {
+                const observer = new ResizeObserver(() => drawSpectrogram(canvas, sdd, graphConfig.margin));
+                observer.observe(canvas);
+                spectrogramObservers.push(observer);
+            }
+        });
+
+        if (missingChannels.length > 0) {
+            const note = document.createElement('div');
+            note.className = 'err-box';
+            note.style.marginTop = '12px';
+            note.textContent = missingChannels.join('\n');
+            area.appendChild(note);
+        }
+    };
+
     // --- 核心查詢 ---
     async function doQuery() {
-        const mode = document.querySelector('input[name="vm"]:checked').value;
         const net = document.getElementById('net-select').value;
         const sta = document.getElementById('sta-select').value;
         const loc = document.getElementById('loc').value.trim();
@@ -436,89 +648,53 @@
         const end = toIsoUtc(document.getElementById('end').value, displayOffsetMinutes);
 
         const area = document.getElementById('display-area');
+        lastResult = null;
         area.innerHTML = '<p style="text-align:center;">請求中...</p>';
 
-        if (mode === 'plot') {
-            area.innerHTML = '';
-            const chs = expandChaList(cha);
-            const filterSuffix = buildPlotFilterSuffix();
-            chs.forEach(c => {
-                const url = `https://service.iris.edu/irisws/timeseries/1/query?net=${net}&sta=${sta}&loc=${loc}&cha=${c}&start=${start}&end=${end}${filterSuffix}&output=plot`;
-                const con = document.createElement('div');
-                con.className = 'axis-container';
-                con.innerHTML = `<div class="axis-label">${net}.${sta}.${loc}.${c}</div><img src="${url}" style="width:100%" onerror="this.style.display='none'; this.nextElementSibling.style.display='block'"><div class="err-box" style="display:none; margin-top:8px;">本測站無 ${c} 頻道</div>`;
-                area.appendChild(con);
+        try {
+            const chaList = expandChaList(cha);
+            const results = await Promise.allSettled(chaList.map(async (channelCode) => {
+                const url = `https://service.earthscope.org/fdsnws/dataselect/1/query?net=${net}&sta=${sta}&loc=${loc}&cha=${channelCode}&start=${start}&end=${end}&format=miniseed`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`本測站無 ${channelCode} 頻道`);
+                const buffer = await response.arrayBuffer();
+                if (buffer.byteLength < 100) throw new Error(`本測站無 ${channelCode} 頻道`);
+
+                const dataRecords = sp.miniseed.parseDataRecords(buffer);
+                const seismograms = sp.miniseed.seismogramPerChannel(dataRecords);
+                if (!seismograms || seismograms.length === 0) {
+                    throw new Error(`本測站無 ${channelCode} 頻道`);
+                }
+                return {
+                    channelCode,
+                    sdds: seismograms.map(seis => sp.seismogram.SeismogramDisplayData.fromSeismogram(seis))
+                };
+            }));
+
+            const sdds = [];
+            const missingChannels = [];
+            results.forEach(result => {
+                if (result.status === 'fulfilled') {
+                    sdds.push(...result.value.sdds);
+                } else if (result.reason?.message) {
+                    missingChannels.push(result.reason.message);
+                }
             });
-        } else {
-            try {
-                const chaList = expandChaList(cha);
-                const results = await Promise.allSettled(chaList.map(async (channelCode) => {
-                    const url = `https://service.iris.edu/irisws/timeseries/1/query?net=${net}&sta=${sta}&loc=${loc}&cha=${channelCode}&start=${start}&end=${end}&output=miniseed`;
-                    const response = await fetch(url);
-                    if (!response.ok) throw new Error(`本測站無 ${channelCode} 頻道`);
-                    const buffer = await response.arrayBuffer();
-                    if (buffer.byteLength < 100) throw new Error(`本測站無 ${channelCode} 頻道`);
 
-                    const dataRecords = sp.miniseed.parseDataRecords(buffer);
-                    const seismograms = sp.miniseed.seismogramPerChannel(dataRecords);
-                    if (!seismograms || seismograms.length === 0) {
-                        throw new Error(`本測站無 ${channelCode} 頻道`);
-                    }
-                    return {
-                        channelCode,
-                        sdds: seismograms.map(seis => sp.seismogram.SeismogramDisplayData.fromSeismogram(seis))
-                    };
-                }));
+            sdds.sort((a, b) => a.codes().localeCompare(b.codes()));
 
-                const sdds = [];
-                const missingChannels = [];
-                results.forEach(result => {
-                    if (result.status === 'fulfilled') {
-                        sdds.push(...result.value.sdds);
-                    } else if (result.reason?.message) {
-                        missingChannels.push(result.reason.message);
-                    }
-                });
-
-                sdds.sort((a, b) => a.codes().localeCompare(b.codes()));
-
-                if (!sdds || sdds.length === 0) {
-                    throw new Error(missingChannels.length > 0 ? missingChannels.join('\n') : '解析結果為空 (0 SDD)。');
-                }
-
-                area.innerHTML = '';
-                const filteredSdds = sdds.map(sdd => {
-                    if (!sdd.seismogram) {
-                        return sdd;
-                    }
-                    return sdd.cloneWithNewSeismogram(applySelectedFilter(sdd.seismogram));
-                });
-
-                const filterLabel = buildFilterLabel();
-                filteredSdds.forEach(sdd => {
-                    const con = document.createElement('div');
-                    con.className = 'axis-container';
-                    con.innerHTML = `<div class="axis-label">${sdd.codes()}</div><div class="seisplot-div">${filterLabel ? `<div class="filter-overlay">${filterLabel}</div>` : ''}</div>`;
-                    area.appendChild(con);
-                    
-                    const graphConfig = new sp.seismographconfig.SeismographConfig();
-                    graphConfig.lineColors = ['#0000FF'];
-                    const plot = new sp.seismograph.Seismograph([sdd], graphConfig);
-                    const plotHost = con.querySelector('.seisplot-div');
-                    plotHost.appendChild(plot);
-                    plot.redraw();
-                });
-
-                if (missingChannels.length > 0) {
-                    const note = document.createElement('div');
-                    note.className = 'err-box';
-                    note.style.marginTop = '12px';
-                    note.textContent = missingChannels.join('\n');
-                    area.appendChild(note);
-                }
-            } catch (e) {
-                area.innerHTML = `<div class="err-box"><b>解析失敗詳細資訊：</b>\n${e.message}\n\n<b>Stack Trace:</b>\n${e.stack}</div>`;
+            if (!sdds || sdds.length === 0) {
+                throw new Error(missingChannels.length > 0 ? missingChannels.join('\n') : '解析結果為空 (0 SDD)。');
             }
+
+            lastResult = {
+                sdds: sdds.map(sdd => sdd.seismogram ? sdd.cloneWithNewSeismogram(applySelectedFilter(sdd.seismogram)) : sdd),
+                missingChannels,
+                filterLabel: buildFilterLabel()
+            };
+            renderResults();
+        } catch (e) {
+            area.innerHTML = `<div class="err-box"><b>解析失敗詳細資訊：</b>\n${e.message}\n\n<b>Stack Trace:</b>\n${e.stack}</div>`;
         }
     }
 
