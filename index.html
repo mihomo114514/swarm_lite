@@ -12,7 +12,7 @@
         }
         * { box-sizing: border-box; }
         body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
-        #sidebar { width: 320px; background: var(--panel); padding: 15px; box-shadow: 2px 0 5px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 8px; z-index: 1000; overflow-y: auto; }
+        #sidebar { flex: 0 0 320px; min-width: 0; background: var(--panel); padding: 15px; box-shadow: 2px 0 5px rgba(0,0,0,0.4); display: flex; flex-direction: column; gap: 8px; z-index: 1000; overflow-y: auto; }
         h2 { margin: 0; font-size: 1.1rem; color: var(--accent-text); border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
         .group { display: flex; flex-direction: column; gap: 2px; }
         label { font-size: 0.75rem; font-weight: bold; color: var(--muted); }
@@ -38,6 +38,10 @@
         #viewer { flex: 1 1 0; min-height: 0; background: var(--bg); padding: 20px; overflow-y: auto; }
         .axis-container { max-width: 850px; margin: 0 auto 15px auto; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
         .axis-label { font-size: 0.8rem; font-weight: bold; color: var(--text); background: var(--raised); padding: 4px 12px; border-bottom: 1px solid var(--border); }
+        .axis-info { font-weight: normal; color: var(--muted); }
+        .intensity-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 12px; font-size: 0.85rem; }
+        .intensity-card small { margin-left: 5px; color: var(--muted); }
+        .intensity-level { font-size: 1.5rem; font-weight: bold; }
         .seisplot-div { height: 250px; width: 100%; position: relative; color: var(--text); }
         .spectrogram-div { height: 250px; width: 100%; position: relative; }
         .spectrogram-div canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -95,6 +99,15 @@
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
         <div class="group"><label>Loc</label><input type="text" id="loc" value="--"></div>
         <div class="group"><label>Cha</label><div id="cha-area"></div></div>
+    </div>
+    <div class="group">
+        <label>輸出單位 (去除儀器響應)</label>
+        <select id="output-unit" autocomplete="off">
+            <option value="counts">原始計數 (counts)</option>
+            <option value="vel">速度 (µm/s)</option>
+            <option value="disp">位移 (µm)</option>
+            <option value="acc">加速度 (µm/s²)</option>
+        </select>
     </div>
     <div class="group" id="filter-panel">
         <label>Filter</label>
@@ -369,10 +382,10 @@
 
     const expandChaList = (cha) => {
         if (!cha || cha === 'All') {
-            return ['BHZ', 'BHN', 'BHE', 'HHZ', 'HHN', 'HHE', 'EHZ', 'EHN', 'EHE', 'HNZ', 'HNN', 'HNE', 'SHZ', 'SHN', 'SHE'];
+            return ['BH?', 'HH?', 'EH?', 'HN?', 'SH?'].flatMap(expandChaList);
         }
         if (cha.endsWith('?')) {
-            return ['Z', 'N', 'E'].map(x => cha.replace('?', x));
+            return ['Z', 'N', 'E', '1', '2'].map(x => cha.replace('?', x));
         }
         return [cha];
     };
@@ -506,7 +519,7 @@
             fftInPlace(re, im);
             for (let b = 0; b < bins; b++) {
                 const side = b === 0 || b === bins - 1 ? 1 : 2;
-                db[c * bins + b] = 10 * Math.log10(side * (re[b] ** 2 + im[b] ** 2) / norm + 1e-12);
+                db[c * bins + b] = 10 * Math.log10(side * (re[b] ** 2 + im[b] ** 2) / norm + 1e-30);
             }
         }
         return { db, bins, nyquist: rate / 2 };
@@ -519,7 +532,7 @@
     };
 
     // 邊界與波形圖相同，兩張圖的時間軸才會對齊
-    const drawSpectrogram = (canvas, sdd, margin) => {
+    const drawSpectrogram = (canvas, sdd, margin, dbOffset) => {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
         const top = 12;
@@ -605,9 +618,301 @@
         ctx.font = '11px sans-serif';
         ctx.fillStyle = '#a3abb6';
         ctx.textAlign = 'right';
-        ctx.fillText(lo.toFixed(0), barX - 4, h - 10);
+        ctx.fillText((lo + dbOffset).toFixed(0), barX - 4, h - 10);
         ctx.textAlign = 'left';
-        ctx.fillText(`${hi.toFixed(0)} dB`, barX + barW + 4, h - 10);
+        ctx.fillText(`${(hi + dbOffset).toFixed(0)} dB`, barX + barW + 4, h - 10);
+    };
+
+    // --- 去除儀器響應 ---
+    // order 為相對於位移的微分次數；內部以 SI 計算，輸出乘 1e6 換成 µm
+    const OUTPUT_UNITS = {
+        disp: { order: 0, label: '位移', unit: 'µm', psd: 'm²/Hz' },
+        vel: { order: 1, label: '速度', unit: 'µm/s', psd: '(m/s)²/Hz' },
+        acc: { order: 2, label: '加速度', unit: 'µm/s²', psd: '(m/s²)²/Hz' }
+    };
+    const INPUT_UNIT_ORDER = { 'M': 0, 'M/S': 1, 'M/S**2': 2, 'M/S/S': 2, 'M/S2': 2, 'M/S^2': 2 };
+
+    const cmul = ([a, b], [c, d]) => [a * c - b * d, a * d + b * c];
+    const cdiv = ([a, b], [c, d]) => {
+        const m = c * c + d * d;
+        return [(a * c + b * d) / m, (b * c - a * d) / m];
+    };
+    const rootProduct = (roots, [sr, si]) => roots.reduce((acc, [rr, ri]) => cmul(acc, [sr - rr, si - ri]), [1, 0]);
+
+    // 類比級 (拉普拉斯極零點) 在頻率 f (Hz) 的響應，不含增益
+    const evalAnalog = (resp, f) => resp.analog.reduce((acc, pz) => {
+        const s = [0, pz.hertz ? f : 2 * Math.PI * f];
+        return cmul(acc, cdiv(rootProduct(pz.zeros, s), rootProduct(pz.poles, s)));
+    }, [1, 0]);
+
+    // 數位級 (FIR / IIR)，並補回資料中心已修正的時間延遲
+    const evalDigital = (resp, f) => resp.digital.reduce((acc, st) => {
+        const w = 2 * Math.PI * f / st.rate;
+        const poly = (c) => c.reduce(([a, b], v, k) => [a + v * Math.cos(w * k), b - v * Math.sin(w * k)], [0, 0]);
+        let h;
+        if (st.poles) {
+            const z = [Math.cos(w), Math.sin(w)];
+            h = cdiv(rootProduct(st.zeros, z), rootProduct(st.poles, z));
+        } else {
+            h = st.den.length ? cdiv(poly(st.num), poly(st.den)) : poly(st.num);
+        }
+        const p = 2 * Math.PI * f * st.correction;
+        return cmul(acc, cmul(h, [Math.cos(p), Math.sin(p)]));
+    }, [1, 0]);
+
+    // 解析 StationXML，取出每個頻道時期的完整響應
+    const parseResponses = (xmlText) => {
+        const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+        const kids = (el, name) => [...(el?.children ?? [])].filter(c => c.localName === name);
+        const child = (el, ...path) => path.reduce((e, name) => kids(e, name)[0], el);
+        const text = (el, ...path) => child(el, ...path)?.textContent.trim();
+        const number = (el, ...path) => Number(text(el, ...path) ?? NaN);
+        const time = (s) => s ? Date.parse(/Z$|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z') : Infinity;
+        const roots = (el, name) => kids(el, name).map(e => [number(e, 'Real'), number(e, 'Imaginary')]);
+        const coefs = (el, name) => kids(el, name).map(e => Number(e.textContent));
+
+        const parseChannel = (ch) => {
+            const response = child(ch, 'Response');
+            const out = { analog: [], digital: [] };
+            kids(response, 'Stage').forEach(stage => {
+                const digital = {
+                    rate: number(stage, 'Decimation', 'InputSampleRate'),
+                    correction: number(stage, 'Decimation', 'Correction') || 0
+                };
+                const pz = child(stage, 'PolesZeros');
+                const cf = child(stage, 'Coefficients');
+                const fir = child(stage, 'FIR');
+                if (child(stage, 'ResponseList') || child(stage, 'Polynomial')) throw new Error('不支援此響應格式');
+                if (pz) {
+                    if (out.order === undefined) out.order = INPUT_UNIT_ORDER[(text(pz, 'InputUnits', 'Name') ?? '').toUpperCase()];
+                    const type = text(pz, 'PzTransferFunctionType') ?? '';
+                    const pair = { poles: roots(pz, 'Pole'), zeros: roots(pz, 'Zero') };
+                    if (type.startsWith('LAPLACE')) out.analog.push({ hertz: type.includes('HERTZ'), ...pair });
+                    else out.digital.push({ ...digital, ...pair });
+                } else if (cf) {
+                    const num = coefs(cf, 'Numerator');
+                    const den = coefs(cf, 'Denominator');
+                    if (num.length + den.length === 0) return;
+                    if (text(cf, 'CfTransferFunctionType') !== 'DIGITAL') throw new Error('不支援此響應格式');
+                    out.digital.push({ ...digital, num: num.length ? num : [1], den });
+                } else if (fir) {
+                    const half = coefs(fir, 'NumeratorCoefficient');
+                    const symmetry = text(fir, 'Symmetry');
+                    const mirror = [...half].reverse().slice(symmetry === 'ODD' ? 1 : 0);
+                    if (half.length) out.digital.push({ ...digital, num: symmetry === 'NONE' ? half : [...half, ...mirror], den: [] });
+                }
+            });
+            if (out.digital.some(st => !(st.rate > 0))) throw new Error('響應缺少取樣率資訊');
+            const sensitivity = number(response, 'InstrumentSensitivity', 'Value');
+            const sensFreq = number(response, 'InstrumentSensitivity', 'Frequency');
+            if (out.order === undefined || out.analog.length === 0 || !sensitivity || !(sensFreq >= 0)) throw new Error('響應資料不完整');
+            const ref = Math.hypot(...cmul(evalAnalog(out, sensFreq), evalDigital(out, sensFreq)));
+            if (!(ref > 0) || !Number.isFinite(ref)) throw new Error('響應的參考頻率無效');
+            return { ...out, sensitivity, gain: sensitivity / ref };
+        };
+
+        return [...doc.getElementsByTagNameNS('*', 'Channel')].map(ch => {
+            const base = {
+                loc: (ch.getAttribute('locationCode') ?? '').trim().replace('--', ''),
+                cha: ch.getAttribute('code'),
+                start: time(ch.getAttribute('startDate')),
+                end: time(ch.getAttribute('endDate'))
+            };
+            try {
+                return { ...base, ...parseChannel(ch) };
+            } catch (e) {
+                return { ...base, error: e.message };
+            }
+        });
+    };
+
+    // 低頻端取「儀器響應降到 10%」與「資料長度容得下 4 個週期」中較高者，避免放大長週期雜訊
+    const responseBand = (resp, rate, count) => {
+        let f = 0.01;
+        while (f < rate / 4 && Math.hypot(...evalAnalog(resp, f)) * resp.gain < 0.1 * Math.abs(resp.sensitivity)) f *= 1.1;
+        const lowPass = Math.max(f, 4 * rate / count);
+        return [lowPass / 2, lowPass, 0.4 * rate, 0.475 * rate];
+    };
+
+    // 數位級逐頻計算很慢，先在等距頻率上算好再內插
+    const digitalTable = (resp, rate) => {
+        if (resp.digital.length === 0) return () => [1, 0];
+        resp.tables ??= new Map();
+        if (!resp.tables.has(rate)) {
+            resp.tables.set(rate, Array.from({ length: 2050 }, (_, i) => evalDigital(resp, i / 2048 * rate / 2)));
+        }
+        const table = resp.tables.get(rate);
+        return (f) => {
+            const x = f / (rate / 2) * 2048;
+            const i = Math.floor(x);
+            return [0, 1].map(k => table[i][k] + (table[i + 1][k] - table[i][k]) * (x - i));
+        };
+    };
+
+    // extraGain：額外的零相位濾波，為頻率的函數
+    const removeResponse = (y, rate, resp, order, extraGain = null) => {
+        const n = y.length;
+        const [f1, f2, f3, f4] = responseBand(resp, rate, n);
+        if (f2 >= f3) return null;
+        const digital = digitalTable(resp, rate);
+        // 去線性趨勢，兩端各 5% 餘弦漸變
+        let sy = 0, sxy = 0;
+        const mid = (n - 1) / 2;
+        for (let i = 0; i < n; i++) { sy += y[i]; sxy += (i - mid) * y[i]; }
+        const slope = sxy / (n * (n * n - 1) / 12);
+        const edge = Math.max(1, Math.floor(n * 0.05));
+        const size = 2 ** Math.ceil(Math.log2(n * 1.1));
+        const re = new Float64Array(size);
+        const im = new Float64Array(size);
+        for (let i = 0; i < n; i++) {
+            const d = Math.min(i, n - 1 - i);
+            const taper = d < edge ? 0.5 * (1 - Math.cos(Math.PI * d / edge)) : 1;
+            re[i] = (y[i] - sy / n - slope * (i - mid)) * taper;
+        }
+        fftInPlace(re, im);
+        const diff = order - resp.order;
+        const floor = (1e-3 * resp.sensitivity / resp.gain) ** 2; // 60 dB 水位
+        for (let k = 0; k <= size / 2; k++) {
+            const f = k * rate / size;
+            let a = 0, b = 0;
+            if (f > f1 && f < f4) {
+                const pass = f < f2 ? 0.5 * (1 - Math.cos(Math.PI * (f - f1) / (f2 - f1)))
+                    : f > f3 ? 0.5 * (1 + Math.cos(Math.PI * (f - f3) / (f4 - f3))) : 1;
+                const [hr, hi] = cmul(evalAnalog(resp, f), digital(f));
+                const scale = pass * (extraGain ? extraGain(f) : 1) * 1e6 * (2 * Math.PI * f) ** diff
+                    / (resp.gain * Math.max(floor, hr * hr + hi * hi));
+                a = (re[k] * hr + im[k] * hi) * scale;
+                b = (im[k] * hr - re[k] * hi) * scale;
+                // 乘上 i^diff
+                for (let q = ((diff % 4) + 4) % 4; q > 0; q--) [a, b] = [-b, a];
+            }
+            // 取共軛後再做一次正轉換，等同反轉換
+            re[k] = a; im[k] = -b;
+            if (k > 0 && k < size / 2) { re[size - k] = a; im[size - k] = b; }
+        }
+        im[size / 2] = 0;
+        fftInPlace(re, im);
+        return { data: Float64Array.from(re.subarray(0, n), v => v / size), band: [f2, f3] };
+    };
+
+    const fetchResponses = async ({ net, sta, loc, start, end }, chas) => {
+        const url = `https://service.earthscope.org/fdsnws/station/1/query?net=${net}&sta=${sta}&loc=${loc}&cha=${chas.join(',')}&start=${start}&end=${end}&level=response&format=xml`;
+        const response = await fetch(url);
+        if (!response.ok || response.status === 204) throw new Error('查無此測站在該時段的儀器響應');
+        return parseResponses(await response.text());
+    };
+
+    const convertSdd = (sdd, responses, out, extraGain = null) => {
+        const [, , loc, cha] = sdd.codes().split('.');
+        let band = null;
+        const segments = sdd.seismogram.segments.flatMap(seg => {
+            const t = seg.startTime.toMillis();
+            const resp = responses.find(r => r.cha === cha && r.loc === loc.replace('--', '') && t >= r.start && t < r.end);
+            if (!resp) throw new Error('查無對應時期的儀器響應');
+            if (resp.error) throw new Error(resp.error);
+            const result = removeResponse(seg.y, seg.sampleRate, resp, out.order, extraGain);
+            if (!result) return [];
+            band = band ? [Math.max(band[0], result.band[0]), Math.min(band[1], result.band[1])] : result.band;
+            const converted = seg.cloneWithNewData(result.data);
+            converted.yUnit = out.unit;
+            return [converted];
+        });
+        if (segments.length === 0) throw new Error('連續資料太短，無法去除儀器響應');
+        return { sdd: sdd.cloneWithNewSeismogram(new sp.seismogram.Seismogram(segments)), band };
+    };
+
+    // --- 震度 (中央氣象署 2020 年新制) ---
+    // PGA：10 Hz 低通後三分量合成；達 80 gal (5 弱) 以上改由 PGV (0.075 Hz 高通) 決定，且不低於 4 級
+    const CWA_CLASSES = ['0', '1', '2', '3', '4', '5弱', '5強', '6弱', '6強', '7'];
+    const CWA_PGA = [0.8, 2.5, 8, 25, 80, 140, 250, 440, 800]; // gal
+    const CWA_PGV = [0.2, 0.7, 1.9, 5.7, 15, 30, 50, 80, 140]; // cm/s
+    const INTENSITY_MAX_SECONDS = 3600;
+    const cwaIntensity = (pga, pgv) => {
+        const rank = (v, bounds) => bounds.filter(b => v >= b).length;
+        const byPga = rank(pga, CWA_PGA);
+        return CWA_CLASSES[byPga < 5 ? byPga : Math.max(4, rank(pgv, CWA_PGV))];
+    };
+
+    // 各分量依時間對齊後的向量合成最大值 (輸入 µm 制，回傳 cm 制)；缺資料處視為 0
+    const vectorPeak = (sdds) => {
+        const segs = sdds.flatMap(s => s.seismogram.segments);
+        const rate = segs[0].sampleRate;
+        const t0 = Math.min(...segs.map(s => s.startTime.toMillis()));
+        const t1 = Math.max(...segs.map(s => s.endTime.toMillis()));
+        const sum = new Float64Array(Math.round((t1 - t0) / 1000 * rate) + 2);
+        segs.forEach(s => {
+            const offset = Math.round((s.startTime.toMillis() - t0) / 1000 * rate);
+            s.y.forEach((v, i) => { sum[offset + i] += v * v; });
+        });
+        let at = 0;
+        sum.forEach((v, i) => { if (v > sum[at]) at = i; });
+        return { value: Math.sqrt(sum[at]) * 1e-4, time: t0 + at / rate * 1000 };
+    };
+
+    const computeIntensity = (sdds, responses) => {
+        const groups = new Map();
+        sdds.filter(s => s.seismogram).forEach(sdd => {
+            const code = sdd.codes();
+            const key = code.slice(0, -1);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(sdd);
+        });
+        return [...groups].map(([key, members]) => {
+            const parts = members.map(s => s.codes().slice(-1)).sort().join('');
+            const name = `${key}?`;
+            if (!['ENZ', '12Z'].includes(parts)) return { name, note: `需要三分量才能計算 (目前只有 ${parts})` };
+            const seconds = Math.max(...members.map(s => s.timeRange.toDuration().toMillis() / 1000));
+            if (seconds > INTENSITY_MAX_SECONDS + 60) return { name, note: '時段超過 1 小時，不計算震度' };
+            const rates = members.map(s => s.seismogram.sampleRate);
+            if (Math.max(...rates) - Math.min(...rates) > 0.01 * rates[0]) return { name, note: '三分量取樣率不同，無法合成' };
+            try {
+                const lowpass = (f) => 1 / Math.sqrt(1 + (f / 10) ** 8);
+                const highpass = (f) => 1 / Math.sqrt(1 + (0.075 / f) ** 4);
+                const pga = vectorPeak(members.map(s => convertSdd(s, responses, OUTPUT_UNITS.acc, lowpass).sdd));
+                const pgv = vectorPeak(members.map(s => convertSdd(s, responses, OUTPUT_UNITS.vel, highpass).sdd));
+                return { name, pga, pgv, level: cwaIntensity(pga.value, pgv.value), lowRate: rates[0] < 50 };
+            } catch (e) {
+                return { name, note: e.message };
+            }
+        });
+    };
+
+    // 由原始資料產生要顯示的結果：去響應 → 濾波
+    const processResult = async (raw) => {
+        const out = OUTPUT_UNITS[document.getElementById('output-unit').value];
+        const missingChannels = [...raw.missingChannels];
+        const filterLabel = buildFilterLabel();
+        let responses = null;
+        if (out) {
+            raw.responses ??= fetchResponses(raw.query, [...new Set(raw.sdds.map(s => s.codes().split('.')[3]))]);
+            try {
+                responses = await raw.responses;
+            } catch (e) {
+                raw.responses = null; // 下次重試
+                throw e;
+            }
+        }
+        if (out) raw.intensity ??= computeIntensity(raw.sdds, responses);
+        const traces = [];
+        raw.sdds.forEach(source => {
+            let sdd = source, band = null, peak = null;
+            if (out) {
+                try {
+                    ({ sdd, band } = convertSdd(source, responses, out));
+                } catch (e) {
+                    missingChannels.push(`${source.codes()}：${e.message}`);
+                    return;
+                }
+            }
+            if (sdd.seismogram) sdd = sdd.cloneWithNewSeismogram(applySelectedFilter(sdd.seismogram));
+            if (out) {
+                peak = 0;
+                sdd.seismogram.segments.forEach(s => s.y.forEach(v => { peak = Math.max(peak, Math.abs(v)); }));
+            }
+            traces.push({ sdd, band, peak });
+        });
+        if (traces.length === 0) throw new Error(missingChannels.join('\n'));
+        return { traces, out, missingChannels, filterLabel, intensity: out ? raw.intensity : [] };
     };
 
     // --- 繪圖 (切換檢視時沿用上次查詢結果，不重新下載) ---
@@ -615,11 +920,13 @@
         svg.seismograph text, svg.seismograph text.title { fill: #e4e7eb; color: #e4e7eb; }
         svg.seismograph .axis path, svg.seismograph .axis line { stroke: #a3abb6; }
     `;
+    let rawResult = null;
     let lastResult = null;
+    let jobId = 0; // 較新的查詢或換算會取代進行中的工作
     let spectrogramObservers = [];
 
     const renderResults = () => {
-        const { sdds, missingChannels, filterLabel } = lastResult;
+        const { traces, out, missingChannels, filterLabel, intensity } = lastResult;
         const mode = document.querySelector('input[name="vm"]:checked').value;
         const area = document.getElementById('display-area');
         spectrogramObservers.forEach(o => o.disconnect());
@@ -627,16 +934,35 @@
         area.innerHTML = '';
 
         const overlay = filterLabel ? `<div class="filter-overlay">${filterLabel}</div>` : '';
-        sdds.forEach(sdd => {
+        const num = (v) => String(Number(v.toPrecision(3)));
+        const clock = (ms) => new Date(ms).toISOString().slice(11, 21);
+        intensity.forEach(({ name, note, level, pga, pgv, lowRate }) => {
+            const card = document.createElement('div');
+            card.className = 'axis-container intensity-card';
+            card.innerHTML = note ? `<b>${name}</b><span class="axis-info">震度：${note}</span>`
+                : `<b>${name}</b><span class="intensity-level">${level}<small>級</small></span>`
+                + `<span>PGA ${num(pga.value)} gal<small>${clock(pga.time)} UTC</small></span>`
+                + `<span>PGV ${num(pgv.value)} cm/s<small>${clock(pgv.time)} UTC</small></span>`
+                + `<span class="axis-info">CWA 2020 新制，三分量合成，非官方發布${lowRate ? '；此頻道取樣率低，PGA 可能偏低' : ''}</span>`;
+            area.appendChild(card);
+        });
+        traces.forEach(({ sdd, band, peak }) => {
+            const info = out ? `　${out.label}　峰值 ${num(peak)} ${out.unit}　頻帶 ${num(band[0])}–${num(band[1])} Hz`
+                + (mode !== 'wave' ? `　頻譜 dB re 1 ${out.psd}` : '') : '';
             const con = document.createElement('div');
             con.className = 'axis-container';
-            con.innerHTML = `<div class="axis-label">${sdd.codes()}</div>`
+            con.innerHTML = `<div class="axis-label">${sdd.codes()}<span class="axis-info">${info}</span></div>`
                 + (mode !== 'spec' ? `<div class="seisplot-div">${overlay}</div>` : '')
                 + (mode !== 'wave' ? `<div class="spectrogram-div">${mode === 'spec' ? overlay : ''}<canvas></canvas></div>` : '');
             area.appendChild(con);
 
             const graphConfig = new sp.seismographconfig.SeismographConfig();
             graphConfig.lineColors = ['#64b5f6'];
+            if (out) {
+                graphConfig.yLabel = out.label;
+                graphConfig.ySublabelTrans = 20;
+                graphConfig.amplitudeMode = 'raw'; // 不置中，縱軸即為實際物理量
+            }
             const plotHost = con.querySelector('.seisplot-div');
             if (plotHost) {
                 // 並列頻譜圖時停用縮放，避免兩張圖的時間軸錯位
@@ -648,7 +974,7 @@
             }
             const canvas = con.querySelector('canvas');
             if (canvas && sdd.seismogram) {
-                const observer = new ResizeObserver(() => drawSpectrogram(canvas, sdd, graphConfig.margin));
+                const observer = new ResizeObserver(() => drawSpectrogram(canvas, sdd, graphConfig.margin, out ? -120 : 0));
                 observer.observe(canvas);
                 spectrogramObservers.push(observer);
             }
@@ -663,6 +989,24 @@
         }
     };
 
+    const showError = (e) => {
+        document.getElementById('display-area').innerHTML = `<div class="err-box"><b>解析失敗詳細資訊：</b>\n${e.message}\n\n<b>Stack Trace:</b>\n${e.stack}</div>`;
+    };
+    document.getElementById('output-unit').onchange = async () => {
+        if (!rawResult) return;
+        const job = ++jobId;
+        try {
+            const result = await processResult(rawResult);
+            if (job !== jobId) return;
+            lastResult = result;
+            renderResults();
+        } catch (e) {
+            if (job !== jobId) return;
+            lastResult = null;
+            showError(e);
+        }
+    };
+
     // --- 核心查詢 ---
     async function doQuery() {
         const net = document.getElementById('net-select').value;
@@ -673,6 +1017,8 @@
         const end = toIsoUtc(document.getElementById('end').value, displayOffsetMinutes);
 
         const area = document.getElementById('display-area');
+        const job = ++jobId;
+        rawResult = null;
         lastResult = null;
         area.innerHTML = '<p style="text-align:center;">請求中...</p>';
 
@@ -701,9 +1047,17 @@
             results.forEach(result => {
                 if (result.status === 'fulfilled') {
                     sdds.push(...result.value.sdds);
-                } else if (result.reason?.message) {
-                    missingChannels.push(result.reason.message);
                 }
+            });
+            // 有些測站的水平分量稱為 1、2 而非 N、E，兩組有其一即可
+            const found = new Set(sdds.map(s => s.codes().slice(-3)));
+            results.forEach((result, i) => {
+                if (result.status === 'fulfilled' || !result.reason?.message) return;
+                const band = chaList[i].slice(0, 2);
+                const component = chaList[i].slice(2);
+                const alternative = { N: '1', E: '2' }[component];
+                if (component === '1' || component === '2' || found.has(band + alternative)) return;
+                missingChannels.push(result.reason.message);
             });
 
             sdds.sort((a, b) => a.codes().localeCompare(b.codes()));
@@ -712,14 +1066,14 @@
                 throw new Error(missingChannels.length > 0 ? missingChannels.join('\n') : '解析結果為空 (0 SDD)。');
             }
 
-            lastResult = {
-                sdds: sdds.map(sdd => sdd.seismogram ? sdd.cloneWithNewSeismogram(applySelectedFilter(sdd.seismogram)) : sdd),
-                missingChannels,
-                filterLabel: buildFilterLabel()
-            };
+            if (job !== jobId) return;
+            rawResult = { sdds, missingChannels, query: { net, sta, loc, start, end } };
+            const result = await processResult(rawResult);
+            if (job !== jobId) return;
+            lastResult = result;
             renderResults();
         } catch (e) {
-            area.innerHTML = `<div class="err-box"><b>解析失敗詳細資訊：</b>\n${e.message}\n\n<b>Stack Trace:</b>\n${e.stack}</div>`;
+            if (job === jobId) showError(e);
         }
     }
 
