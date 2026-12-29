@@ -28,22 +28,26 @@
         .mode-switch span { display: block; padding: 4px; }
         button { background: var(--accent); color: #fff; border: none; padding: 12px; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 1rem; }
         #main { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; height: 100vh; }
-        #map { flex: 0 0 35%; width: 100%; border-bottom: 1px solid var(--border); background: var(--bg); }
+        #map { flex: 0 0 30%; width: 100%; border-bottom: 1px solid var(--border); background: var(--bg); }
         .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
         .leaflet-bar a, .leaflet-bar a:hover, .leaflet-bar a.leaflet-disabled { background: var(--raised); color: var(--text); border-color: var(--border); }
         .leaflet-container .leaflet-control-attribution { background: rgba(27,30,35,0.85); color: var(--muted); }
         .leaflet-container .leaflet-control-attribution a { color: #8ab4f8; }
         .leaflet-tooltip { background: var(--raised); color: var(--text); border-color: var(--border); }
         .leaflet-tooltip-top::before { border-top-color: var(--border); }
-        #viewer { flex: 1 1 0; min-height: 0; background: var(--bg); padding: 20px; overflow-y: auto; }
-        .axis-container { max-width: 850px; margin: 0 auto 15px auto; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-        .axis-label { font-size: 0.8rem; font-weight: bold; color: var(--text); background: var(--raised); padding: 4px 12px; border-bottom: 1px solid var(--border); }
+        #viewer { flex: 1 1 0; min-height: 0; background: var(--bg); padding: 8px 12px; overflow-y: auto; }
+        .axis-container { max-width: 1500px; margin: 0 auto 8px auto; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+        .axis-label { font-size: 0.8rem; font-weight: bold; color: var(--text); background: var(--raised); height: 24px; line-height: 23px; padding: 0 12px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .plot-row { display: flex; }
+        .plot-row.stacked { flex-direction: column; }
+        .plot-row > div { flex: 1 1 0; min-width: 0; }
+        .plot-row.stacked > div { flex: none; }
         .axis-info { font-weight: normal; color: var(--muted); }
-        .intensity-card { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 12px; font-size: 0.85rem; }
+        .intensity-card { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 3px 12px; font-size: 0.8rem; }
         .intensity-card small { margin-left: 5px; color: var(--muted); }
-        .intensity-level { font-size: 1.5rem; font-weight: bold; }
-        .seisplot-div { height: 250px; width: 100%; position: relative; color: var(--text); }
-        .spectrogram-div { height: 250px; width: 100%; position: relative; }
+        .intensity-level { font-size: 1.15rem; font-weight: bold; }
+        .seisplot-div { height: var(--plot-height, 160px); width: 100%; position: relative; color: var(--text); }
+        .spectrogram-div { height: var(--plot-height, 160px); width: 100%; position: relative; }
         .spectrogram-div canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
         .filter-overlay {
             position: absolute;
@@ -261,11 +265,11 @@
     // 頻道 UI 初始化與連動
     const updateChaUI = () => {
         const area = document.getElementById('cha-area');
-        const defaultValue = 'All';
+        const defaultValue = 'BH?';
         area.innerHTML = `
-            <select id="cha" style="width:100%; padding:8px;">
+            <select id="cha" style="width:100%; padding:8px 2px;">
                 <option value="All" ${defaultValue === 'All' ? 'selected' : ''}>All</option>
-                <option value="BH?">BH?</option>
+                <option value="BH?" ${defaultValue === 'BH?' ? 'selected' : ''}>BH?</option>
                 <option value="HH?">HH?</option>
                 <option value="EH?">EH?</option>
                 <option value="HN?">HN?</option>
@@ -535,7 +539,7 @@
     const drawSpectrogram = (canvas, sdd, margin, dbOffset) => {
         const w = canvas.clientWidth;
         const h = canvas.clientHeight;
-        const top = 12;
+        const top = margin.top;
         const pw = Math.floor(w - margin.left - margin.right);
         const ph = h - top - margin.bottom;
         if (pw < 10 || ph < 10) return;
@@ -584,7 +588,7 @@
         const tick = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
 
         ctx.textAlign = 'right';
-        const fStep = niceStep(nyquist, 5);
+        const fStep = niceStep(nyquist, Math.max(2, Math.min(5, ph / 25)));
         for (let i = 0; i * fStep <= nyquist * 1.0001; i++) {
             const y = top + ph - i * fStep / nyquist * ph;
             tick(margin.left - 5, y, margin.left, y);
@@ -600,27 +604,23 @@
             const iso = new Date(t).toISOString();
             ctx.fillText(tStep >= 86400000 ? iso.slice(5, 10) : tStep < 60000 ? iso.slice(11, 19) : iso.slice(11, 16), x, top + ph + 14);
         }
-        ctx.font = '13px sans-serif';
-        ctx.fillText('Time', margin.left + pw / 2, h - 10);
         ctx.save();
-        ctx.translate(margin.left - 50, top + ph / 2);
+        ctx.translate(margin.left - 45, top + ph / 2);
         ctx.rotate(-Math.PI / 2);
-        ctx.fillText('Frequency (Hz)', 0, 0);
+        ctx.fillText('Hz', 0, 0);
         ctx.restore();
 
-        // 色階
-        const barW = 80;
-        const barX = margin.left + pw - barW - 36;
-        for (let i = 0; i < barW; i++) {
-            ctx.fillStyle = `rgb(${specColor(i / (barW - 1)).map(Math.round).join(',')})`;
-            ctx.fillRect(barX + i, h - 14, 1.5, 8);
+        // 色階 (右側)
+        const barX = margin.left + pw + 6;
+        for (let i = 0; i < ph; i++) {
+            ctx.fillStyle = `rgb(${specColor(1 - i / (ph - 1)).map(Math.round).join(',')})`;
+            ctx.fillRect(barX, top + i, 8, 1.5);
         }
-        ctx.font = '11px sans-serif';
         ctx.fillStyle = '#a3abb6';
-        ctx.textAlign = 'right';
-        ctx.fillText((lo + dbOffset).toFixed(0), barX - 4, h - 10);
         ctx.textAlign = 'left';
-        ctx.fillText(`${(hi + dbOffset).toFixed(0)} dB`, barX + barW + 4, h - 10);
+        ctx.fillText((hi + dbOffset).toFixed(0), barX + 11, top + 6);
+        ctx.fillText('dB', barX + 11, top + ph / 2);
+        ctx.fillText((lo + dbOffset).toFixed(0), barX + 11, top + ph - 6);
     };
 
     // --- 去除儀器響應 ---
@@ -925,6 +925,25 @@
     let jobId = 0; // 較新的查詢或換算會取代進行中的工作
     let spectrogramObservers = [];
 
+    // 依可視高度分配圖高，讓三個分量同時看得到
+    const PLOTS_PER_SCREEN = 3;
+    const fitPlots = () => {
+        const viewer = document.getElementById('viewer');
+        const cards = [...document.querySelectorAll('.intensity-card')].reduce((sum, c) => sum + c.offsetHeight + 8, 0);
+        const each = (viewer.clientHeight - 16 - cards) / PLOTS_PER_SCREEN;
+        const height = Math.max(90, Math.floor(each - 24 - 8 - 3)); // 扣掉標題列、間距與邊框
+        viewer.style.setProperty('--plot-height', `${height}px`);
+        // 寬度足夠時波形與頻譜並排，否則上下排列
+        document.querySelectorAll('.plot-row').forEach(row => row.classList.toggle('stacked', viewer.clientWidth < 640));
+    };
+    new ResizeObserver(fitPlots).observe(document.getElementById('viewer'));
+
+    const formatRange = (range) => {
+        const [a, b] = [range.start, range.end].map(t => new Date(t.toMillis()).toISOString());
+        const day = (s) => s.slice(0, 10), clock = (s) => s.slice(11, 19);
+        return `${day(a)} ${clock(a)} – ${day(a) === day(b) ? '' : day(b) + ' '}${clock(b)} UTC`;
+    };
+
     const renderResults = () => {
         const { traces, out, missingChannels, filterLabel, intensity } = lastResult;
         const mode = document.querySelector('input[name="vm"]:checked').value;
@@ -951,16 +970,21 @@
                 + (mode !== 'wave' ? `　頻譜 dB re 1 ${out.psd}` : '') : '';
             const con = document.createElement('div');
             con.className = 'axis-container';
-            con.innerHTML = `<div class="axis-label">${sdd.codes()}<span class="axis-info">${info}</span></div>`
+            con.innerHTML = `<div class="axis-label">${sdd.codes()}<span class="axis-info">　${formatRange(sdd.timeRange)}${info}</span></div><div class="plot-row">`
                 + (mode !== 'spec' ? `<div class="seisplot-div">${overlay}</div>` : '')
-                + (mode !== 'wave' ? `<div class="spectrogram-div">${mode === 'spec' ? overlay : ''}<canvas></canvas></div>` : '');
+                + (mode !== 'wave' ? `<div class="spectrogram-div">${mode === 'spec' ? overlay : ''}<canvas></canvas></div>` : '') + '</div>';
+            con.querySelector('.axis-label').title = con.querySelector('.axis-label').textContent;
             area.appendChild(con);
 
             const graphConfig = new sp.seismographconfig.SeismographConfig();
             graphConfig.lineColors = ['#64b5f6'];
+            graphConfig.showTitle = false;
+            graphConfig.xLabel = '';
+            graphConfig.yLabel = '';
+            graphConfig.ySublabelTrans = 20;
+            graphConfig.yAxisNumTickHint = 5;
+            Object.assign(graphConfig.margin, { top: 8, right: mode === 'wave' ? 20 : 48, bottom: 22, left: 75 });
             if (out) {
-                graphConfig.yLabel = out.label;
-                graphConfig.ySublabelTrans = 20;
                 graphConfig.amplitudeMode = 'raw'; // 不置中，縱軸即為實際物理量
             }
             const plotHost = con.querySelector('.seisplot-div');
@@ -987,6 +1011,7 @@
             note.textContent = missingChannels.join('\n');
             area.appendChild(note);
         }
+        fitPlots();
     };
 
     const showError = (e) => {
